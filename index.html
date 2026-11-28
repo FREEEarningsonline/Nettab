@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto Link Opener Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px;background:linear-gradient(135deg,#101827,#243b55);font-family:Arial,sans-serif;color:#172033}
+.panel{width:min(100%,500px);background:#fff;border-radius:18px;padding:24px;box-shadow:0 18px 50px #0005}
+h1{margin:0 0 8px;font-size:22px}
+.muted{color:#64748b;line-height:1.5;margin:0 0 20px;font-size:14px}
+label{display:block;font-weight:700;margin:15px 0 7px;font-size:14px}
+input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.stat{background:#f1f5f9;padding:14px;border-radius:11px;text-align:center}
+.num{display:block;font-size:26px;font-weight:800;color:#0f766e}
+.cap{font-size:12px;color:#64748b}
+button{border:0;border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer}
+.primary{background:#0f766e;color:#fff;width:100%;margin-bottom:10px}
+.primary:disabled{background:#94a3b8;cursor:not-allowed}
+.secondary{background:#e2e8f0;color:#1e293b;flex:1}
+.actions{display:flex;gap:10px}
+.status{margin-top:15px;padding:12px;background:#ecfeff;color:#155e75;border-radius:9px;line-height:1.5;font-size:14px}
+.note{font-size:12px;color:#64748b;line-height:1.5;margin-top:15px;background:#f8fafc;padding:10px;border-radius:8px}
+</style>
+</head>
+<body>
+<main class="panel">
+<h1>Auto Link Opener</h1>
+<p class="muted">ٹائم اور کتنی بار اوپن کرنا ہے سیٹ کر کے Start دبائیں۔</p>
+
+<label for="interval">کتنے سیکنڈ بعد ٹیب اوپن ہو؟ (Seconds)</label>
+<input id="interval" type="number" min="3" max="86400" value="10">
+
+<label for="totalLimit">کل کتنی بار اوپن کرنا ہے؟ (Total Count)</label>
+<input id="totalLimit" type="number" min="1" max="1000" value="5">
+
+<div class="grid">
+  <div class="stat"><span class="num" id="remaining">Ready</span><span class="cap">Next Tab In</span></div>
+  <div class="stat"><span class="num" id="opened">0</span><span class="cap">Tabs Opened</span></div>
+  <div class="stat"><span class="num" id="totalLeft">0</span><span class="cap">Remaining Opens</span></div>
+  <div class="stat"><span class="num" id="statusState">Stopped</span><span class="cap">Status</span></div>
+</div>
+
+<button class="primary" id="start">Start Auto Open</button>
+<div class="actions">
+  <button class="secondary" id="pause" disabled>Pause</button>
+  <button class="secondary" id="reset">Reset</button>
+</div>
+
+<div class="status" id="status" role="status">ویلیوز سیٹ کر کے Start کا بٹن دبائیں۔</div>
+
+<div class="note">
+<strong>اہم نوٹ:</strong> اگر براؤزر میں نیا ٹیب خود بخود نہ کھلے تو براؤزر کی سیٹنگ میں جا کر <strong>Pop-ups allow</strong> کر دیں۔
+</div>
+</main>
+
+<script>
+const target = "https://auctionr.org/4/0e72f429e2b18977d46c7feabd5c558f";
+const $ = id => document.getElementById(id);
+
+let running = false;
+let paused = false;
+let timerId = null;
+let remainingSeconds = 0;
+let openedCount = 0;
+let maxLimit = 0;
+let intervalVal = 10;
+
+function draw() {
+  $("remaining").textContent = running ? (remainingSeconds + "s") : "Ready";
+  $("opened").textContent = openedCount;
+  $("totalLeft").textContent = running ? Math.max(0, maxLimit - openedCount) : maxLimit;
+  $("statusState").textContent = !running ? "Stopped" : (paused ? "Paused" : "Running");
+  $("start").disabled = running;
+  $("pause").disabled = !running;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  $("interval").disabled = running;
+  $("totalLimit").disabled = running;
+}
+
+function openTab() {
+  const newTab = window.open(target, "_blank");
+  if (!newTab || newTab.closed || typeof newTab.closed === "undefined") {
+    $("status").innerHTML = "<strong style='color:#b91c1c;'>⚠️ Pop-up Blocked!</strong> براؤزر نے ٹیب بلاک کیا ہے۔ اوپر ایڈریس بار میں Pop-up کو 'Always Allow' کریں۔";
+  } else {
+    openedCount++;
+    $("status").textContent = `کامیابی سے لنک اوپن ہوا! (${openedCount}/${maxLimit})`;
+  }
+}
+
+function stop(msg) {
+  running = false;
+  paused = false;
+  clearInterval(timerId);
+  timerId = null;
+  $("status").textContent = msg;
+  draw();
+}
+
+function tick() {
+  if (!running || paused) return;
+
+  remainingSeconds--;
+
+  if (remainingSeconds <= 0) {
+    openTab();
+    
+    // Check if total limit reached
+    if (openedCount >= maxLimit) {
+      stop(`مکمل ہو گیا! کامیابی سے ${maxLimit} بار لنک اوپن کر دیا گیا ہے۔`);
+      return;
+    }
+    remainingSeconds = intervalVal;
+  }
+  draw();
+}
+
+$("start").addEventListener("click", () => {
+  intervalVal = Math.max(1, Number($("interval").value) || 10);
+  maxLimit = Math.max(1, Number($("totalLimit").value) || 1);
+  openedCount = 0;
+  remainingSeconds = intervalVal;
+  
+  running = true;
+  paused = false;
+  $("status").textContent = `پروسیس شروع ہو گیا ہے۔ ہر ${intervalVal} سیکنڈ بعد نیا ٹیب کھلے گا۔`;
+  
+  draw();
+  clearInterval(timerId);
+  timerId = setInterval(tick, 1000);
+});
+
+$("pause").addEventListener("click", () => {
+  if (!running) return;
+  paused = !paused;
+  $("status").textContent = paused ? "پروسیس روک دیا گیا ہے (Paused)۔" : "دوبارہ شروع ہو گیا۔";
+  draw();
+});
+
+$("reset").addEventListener("click", () => {
+  stop("ری سیٹ مکمل ہو گیا۔ دوبارہ اسٹارٹ کر سکتے ہیں۔");
+  openedCount = 0;
+  remainingSeconds = 0;
+  draw();
+});
+
+// Initial draw
+draw();
+</script>
+</body>
+</html>
